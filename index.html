@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Traveler log</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --ink:#1c2b2a;
+    --ink-soft:#4d5c5a;
+    --ink-faint:#8b9694;
+    --paper:#faf7f0;
+    --card:#ffffff;
+    --line:#dcd6c6;
+    --teal:#0f6e56;
+    --teal-deep:#04342c;
+    --teal-tint:#e1f5ee;
+    --coral:#d85a30;
+    --amber:#b8860b;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:520px;margin:0 auto;padding:28px 20px 60px;}
+  header{margin-bottom:22px;}
+  .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:6px;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--ink-faint);display:inline-block;}
+  .dot.live{background:#2fa86b;}
+  .dot.error{background:var(--coral);}
+  h1{font-size:22px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em;}
+  .sub{font-size:13.5px;color:var(--ink-soft);margin:0;}
+  .setup-warning{background:#fbeecb;border:1px solid #e8cf8e;border-radius:10px;padding:12px 14px;font-size:12.5px;color:#5c4a12;margin-bottom:18px;display:none;}
+  .setup-warning.show{display:block;}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:22px 0 24px;}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 6px;text-align:center;}
+  .stat .num{font-size:19px;font-weight:700;color:var(--teal-deep);line-height:1;}
+  .stat .lbl{font-size:9.5px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.05em;margin-top:5px;}
+  .logbtn{width:100%;padding:15px;border:none;border-radius:12px;background:var(--teal);color:#fff;font-size:15.5px;font-weight:600;cursor:pointer;letter-spacing:-.01em;}
+  .logbtn:disabled{opacity:.5;cursor:not-allowed;}
+  .logbtn:active{transform:scale(.99);}
+  .form{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:none;}
+  .form.open{display:block;}
+  .field{margin-bottom:13px;}
+  .field label{display:block;font-size:11.5px;color:var(--ink-soft);margin-bottom:6px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;}
+  .toggle{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;}
+  .toggle-opt{flex:1;padding:10px;text-align:center;font-size:13.5px;font-weight:600;cursor:pointer;background:#fff;color:var(--ink-soft);}
+  .toggle-opt.active-out{background:var(--teal);color:#fff;}
+  .toggle-opt.active-in{background:var(--amber);color:#fff;}
+  .toggle-opt:first-child{border-right:1px solid var(--line);}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;}
+  .chip{padding:7px 13px;border:1px solid var(--line);border-radius:20px;font-size:13px;background:#fff;cursor:pointer;color:var(--ink-soft);}
+  .chip.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+  input[type=text],input[type=email]{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:8px;font-size:14px;font-family:inherit;color:var(--ink);}
+  input:focus{outline:2px solid var(--teal-tint);border-color:var(--teal);}
+  .consent{display:flex;align-items:flex-start;gap:9px;background:var(--teal-tint);border-radius:9px;padding:11px 12px;margin-top:4px;}
+  .consent input{margin-top:2px;flex-shrink:0;}
+  .consent label{font-size:12px;color:var(--ink);line-height:1.4;font-weight:400;text-transform:none;}
+  .form-actions{display:flex;gap:8px;margin-top:14px;}
+  .btn-secondary{flex:1;padding:10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink-soft);font-size:13.5px;font-weight:600;cursor:pointer;}
+  .btn-primary{flex:2;padding:10px;border-radius:8px;border:none;background:var(--teal-deep);color:#fff;font-size:13.5px;font-weight:600;cursor:pointer;}
+  .error{font-size:12px;color:var(--coral);margin-top:6px;display:none;}
+  .error.show{display:block;}
+  .list-head{display:flex;justify-content:space-between;align-items:baseline;margin:28px 0 12px;flex-wrap:wrap;gap:8px;}
+  .list-head h2{font-size:14px;font-weight:600;margin:0;color:var(--ink-soft);}
+  .list-actions{display:flex;gap:14px;}
+  .list-actions button{font-size:12px;color:var(--ink-faint);background:none;border:none;cursor:pointer;text-decoration:underline;}
+  .list-actions button.export{color:var(--teal);}
+  .stub{position:relative;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 14px;margin-bottom:9px;}
+  .stub-top{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  .stub-left{min-width:0;display:flex;align-items:center;gap:8px;}
+  .tag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:3px 7px;border-radius:5px;flex-shrink:0;}
+  .tag-out{background:var(--teal-tint);color:var(--teal-deep);}
+  .tag-in{background:#fbeecb;color:var(--amber);}
+  .stub-dest{font-size:14.5px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .stub-right{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+  .stub-date{font-size:11.5px;color:var(--ink-faint);white-space:nowrap;}
+  .stub-del{background:none;border:none;color:var(--ink-faint);font-size:16px;cursor:pointer;line-height:1;padding:2px 4px;}
+  .stub-del:hover{color:var(--coral);}
+  .stub-meta{font-size:12px;color:var(--ink-soft);margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);}
+  .stub-meta span{color:var(--ink-faint);}
+  .stub-note{font-size:12.5px;color:var(--ink-faint);margin-top:4px;}
+  .empty{text-align:center;padding:36px 20px;color:var(--ink-faint);font-size:13.5px;border:1px dashed var(--line);border-radius:12px;}
+  .loading{text-align:center;padding:30px;color:var(--ink-faint);font-size:13px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow"><span class="dot" id="status-dot"></span><span id="status-text">Connecting…</span></div>
+    <h1>Traveler log</h1>
+    <p class="sub">Shared live between you and your business partner.</p>
+  </header>
+
+  <div class="setup-warning" id="setup-warning">
+    <strong>Setup needed:</strong> add your Firebase project config near the top of the script before this will work. See the comment block marked FIREBASE CONFIG below.
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="num" id="stat-total">0</div><div class="lbl">All time</div></div>
+    <div class="stat"><div class="num" id="stat-week">0</div><div class="lbl">This week</div></div>
+    <div class="stat"><div class="num" id="stat-out">0</div><div class="lbl">Outbound</div></div>
+    <div class="stat"><div class="num" id="stat-in">0</div><div class="lbl">Inbound</div></div>
+  </div>
+
+  <button class="logbtn" id="open-form">+ Log a traveler</button>
+
+  <div class="form" id="form">
+    <div class="field">
+      <label>Direction</label>
+      <div class="toggle">
+        <div class="toggle-opt active-out" id="opt-outbound" data-v="outbound">Outbound<br><span style="font-weight:400;font-size:11px;">SA customer traveling abroad</span></div>
+        <div class="toggle-opt" id="opt-inbound" data-v="inbound">Inbound<br><span style="font-weight:400;font-size:11px;">Visitor arriving in SA</span></div>
+      </div>
+    </div>
+    <div class="field">
+      <label id="dest-label">Where are they headed?</label>
+      <div class="chips" id="dest-chips">
+        <div class="chip" data-v="Europe">Europe</div>
+        <div class="chip" data-v="UK">UK</div>
+        <div class="chip" data-v="USA/Canada">USA / Canada</div>
+        <div class="chip" data-v="Asia">Asia</div>
+        <div class="chip" data-v="Rest of Africa">Rest of Africa</div>
+        <div class="chip" data-v="Middle East">Middle East</div>
+        <div class="chip" data-v="Other">Other</div>
+      </div>
+    </div>
+    <div class="field"><label>Name <span style="font-weight:400;text-transform:none;">(optional)</span></label><input type="text" id="name" placeholder="First name is fine"></div>
+    <div class="field"><label>Country <span style="font-weight:400;text-transform:none;">(optional)</span></label><input type="text" id="country" placeholder="e.g. South Africa, Germany"></div>
+    <div class="field"><label>Email <span style="font-weight:400;text-transform:none;">(optional)</span></label><input type="email" id="email" placeholder="name@example.com"></div>
+    <div class="field"><label>Note <span style="font-weight:400;text-transform:none;">(optional)</span></label><input type="text" id="note" placeholder="e.g. asked about data for 2 weeks"></div>
+    <div class="consent" id="consent-box" style="display:none;">
+      <input type="checkbox" id="consent-check">
+      <label for="consent-check">Customer agreed to be contacted about eSIM / travel data offers using the details above.</label>
+    </div>
+    <div class="error" id="form-error">Pick a direction and destination/origin first.</div>
+    <div class="error" id="consent-error">Please confirm consent before saving contact details.</div>
+    <div class="form-actions">
+      <button class="btn-secondary" id="cancel-form">Cancel</button>
+      <button class="btn-primary" id="save-entry">Save</button>
+    </div>
+  </div>
+
+  <div class="list-head">
+    <h2 id="list-count">Entries</h2>
+    <div class="list-actions">
+      <button class="export" id="export-csv">Export CSV</button>
+      <button id="clear-all">Clear all</button>
+    </div>
+  </div>
+
+  <div id="list-container"><div class="loading">Loading…</div></div>
+</div>
+
+<script>
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAXCceIRB1LjXcq79ygkruKgjuRtmtsNFM",
+  authDomain: "traveler-log-ee8ae.firebaseapp.com",
+  projectId: "traveler-log-ee8ae",
+  storageBucket: "traveler-log-ee8ae.firebasestorage.app",
+  messagingSenderId: "363102759040",
+  appId: "1:363102759040:web:cbf1b8493dd78f36cdde65",
+  measurementId: "G-JC1FCXL1PY"
+};
+
+
+let db = null;
+let entries = [];
+let selectedDest = null;
+let direction = 'outbound';
+const COLLECTION = 'travelerLog';
+
+function setStatus(state, text){
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-text');
+  dot.className = 'dot' + (state ? ' ' + state : '');
+  txt.textContent = text;
+}
+
+function initFirebase(){
+  if(firebaseConfig.apiKey === "YOUR_API_KEY"){
+    document.getElementById('setup-warning').classList.add('show');
+    document.getElementById('open-form').disabled = true;
+    setStatus('error', 'Not configured yet');
+    render();
+    return;
+  }
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    setStatus(null, 'Connecting…');
+    db.collection(COLLECTION).orderBy('ts', 'desc').onSnapshot(
+      snapshot => {
+        entries = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        setStatus('live', 'Live · shared with your partner');
+        render();
+      },
+      err => {
+        console.error(err);
+        setStatus('error', 'Connection error — check console');
+      }
+    );
+  }catch(e){
+    console.error(e);
+    setStatus('error', 'Setup error — check your config');
+  }
+}
+
+function startOfWeek(){
+  const d = new Date();
+  const day = d.getDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  d.setDate(d.getDate() + diff);
+  d.setHours(0,0,0,0);
+  return d;
+}
+
+function render(){
+  const total = entries.length;
+  const weekStart = startOfWeek();
+  const thisWeek = entries.filter(e => new Date(e.ts) >= weekStart).length;
+  const outCount = entries.filter(e => e.direction === 'outbound').length;
+  const inCount = entries.filter(e => e.direction === 'inbound').length;
+
+  document.getElementById('stat-total').textContent = total;
+  document.getElementById('stat-week').textContent = thisWeek;
+  document.getElementById('stat-out').textContent = outCount;
+  document.getElementById('stat-in').textContent = inCount;
+  document.getElementById('list-count').textContent = 'Entries (' + total + ')';
+
+  const container = document.getElementById('list-container');
+  if(entries.length === 0){
+    container.innerHTML = '<div class="empty">No entries yet. Log your first traveler above.</div>';
+    return;
+  }
+  container.innerHTML = entries.map(e => {
+    const d = new Date(e.ts);
+    const dateStr = isNaN(d) ? '' : d.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+    const tagClass = e.direction === 'inbound' ? 'tag-in' : 'tag-out';
+    const tagLabel = e.direction === 'inbound' ? 'Inbound' : 'Outbound';
+    const metaParts = [];
+    if(e.name) metaParts.push('<span>Name:</span> ' + escapeHtml(e.name));
+    if(e.country) metaParts.push('<span>Country:</span> ' + escapeHtml(e.country));
+    if(e.email) metaParts.push('<span>Email:</span> ' + escapeHtml(e.email));
+    const metaHtml = metaParts.length ? '<div class="stub-meta">' + metaParts.join(' &nbsp;·&nbsp; ') + '</div>' : '';
+    const noteHtml = e.note ? '<div class="stub-note">' + escapeHtml(e.note) + '</div>' : '';
+    return '<div class="stub">' +
+      '<div class="stub-top">' +
+        '<div class="stub-left"><span class="tag ' + tagClass + '">' + tagLabel + '</span>' +
+        '<span class="stub-dest">' + escapeHtml(e.dest || '') + '</span></div>' +
+        '<div class="stub-right"><span class="stub-date">' + dateStr + '</span>' +
+        '<button class="stub-del" aria-label="Delete entry" data-id="' + e.id + '">&times;</button></div>' +
+      '</div>' + metaHtml + noteHtml +
+    '</div>';
+  }).join('');
+
+  container.querySelectorAll('.stub-del').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.getAttribute('data-id');
+      try{ await db.collection(COLLECTION).doc(id).delete(); }
+      catch(e){ console.error(e); alert('Could not delete — check your connection.'); }
+    });
+  });
+}
+
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function updateDirectionUI(){
+  document.getElementById('opt-outbound').classList.toggle('active-out', direction === 'outbound');
+  document.getElementById('opt-inbound').classList.toggle('active-in', direction === 'inbound');
+  document.getElementById('dest-label').textContent = direction === 'outbound' ? 'Where are they headed?' : 'Where are they visiting from?';
+}
+
+document.getElementById('opt-outbound').addEventListener('click', () => { direction = 'outbound'; updateDirectionUI(); });
+document.getElementById('opt-inbound').addEventListener('click', () => { direction = 'inbound'; updateDirectionUI(); });
+
+document.getElementById('open-form').addEventListener('click', () => {
+  document.getElementById('form').classList.add('open');
+  document.getElementById('open-form').style.display = 'none';
+});
+document.getElementById('cancel-form').addEventListener('click', closeForm);
+
+function closeForm(){
+  document.getElementById('form').classList.remove('open');
+  document.getElementById('open-form').style.display = 'block';
+  document.getElementById('name').value = '';
+  document.getElementById('country').value = '';
+  document.getElementById('email').value = '';
+  document.getElementById('note').value = '';
+  document.getElementById('consent-check').checked = false;
+  document.getElementById('consent-box').style.display = 'none';
+  document.getElementById('form-error').classList.remove('show');
+  document.getElementById('consent-error').classList.remove('show');
+  selectedDest = null;
+  direction = 'outbound';
+  updateDirectionUI();
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+}
+
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    selectedDest = chip.getAttribute('data-v');
+    document.getElementById('form-error').classList.remove('show');
+  });
+});
+
+function checkContactFields(){
+  const email = document.getElementById('email').value.trim();
+  const name = document.getElementById('name').value.trim();
+  document.getElementById('consent-box').style.display = (email || name) ? 'flex' : 'none';
+}
+document.getElementById('email').addEventListener('input', checkContactFields);
+document.getElementById('name').addEventListener('input', checkContactFields);
+
+document.getElementById('save-entry').addEventListener('click', async () => {
+  if(!selectedDest){
+    document.getElementById('form-error').classList.add('show');
+    return;
+  }
+  const name = document.getElementById('name').value.trim();
+  const country = document.getElementById('country').value.trim();
+  const email = document.getElementById('email').value.trim();
+  const note = document.getElementById('note').value.trim();
+  const consented = document.getElementById('consent-check').checked;
+
+  if((name || email) && !consented){
+    document.getElementById('consent-error').classList.add('show');
+    return;
+  }
+  document.getElementById('consent-error').classList.remove('show');
+
+  try{
+    await db.collection(COLLECTION).add({
+      direction: direction, dest: selectedDest, name: name, country: country,
+      email: email, note: note, consent: consented, ts: Date.now()
+    });
+    closeForm();
+  }catch(e){
+    console.error(e);
+    alert('Could not save — check your internet connection and Firebase setup.');
+  }
+});
+
+document.getElementById('clear-all').addEventListener('click', async () => {
+  if(entries.length === 0) return;
+  if(confirm('Clear ALL entries for both you and your partner? This cannot be undone.')){
+    try{
+      const batch = db.batch();
+      entries.forEach(e => batch.delete(db.collection(COLLECTION).doc(e.id)));
+      await batch.commit();
+    }catch(e){ console.error(e); alert('Could not clear — check your connection.'); }
+  }
+});
+
+document.getElementById('export-csv').addEventListener('click', () => {
+  if(entries.length === 0){ alert('No entries to export yet.'); return; }
+  const header = ['Direction','Destination/Origin','Name','Country','Email','Note','Consent','Date'];
+  const rows = entries.map(e => {
+    const d = new Date(e.ts).toLocaleString();
+    return [e.direction, e.dest, e.name||'', e.country||'', e.email||'', e.note||'', e.consent?'yes':'no', d]
+      .map(v => '"' + String(v).replace(/"/g,'""') + '"').join(',');
+  });
+  const csv = header.join(',') + '\n' + rows.join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'traveler-log-' + new Date().toISOString().slice(0,10) + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+updateDirectionUI();
+initFirebase();
+</script>
+</body>
+</html>
